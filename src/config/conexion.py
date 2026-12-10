@@ -1,174 +1,71 @@
-"""Módulo de conexión segura a MySQL Server 8.0 mediante patrón Singleton."""
+from getpass import getpass
 
-from __future__ import annotations
-
-from contextlib import contextmanager
-import os
-from typing import Generator, Optional
-
-from dotenv import load_dotenv
 import pymysql
-from pymysql.connections import Connection as PyMySQLConnection
-from pymysql.cursors import Cursor as PyMySQLCursor
-import pymysql.cursors
 from pymysql.err import MySQLError
 
 
-class ConexionBD:
-    """Gestor Singleton de conexión segura hacia MySQL Server 8.0 con PyMySQL.
+class ConexionDB:
+    def __init__(self, host="127.0.0.1", user="root", password="",
+                 database="viajes_aventura_db", port=3306):
+        self.__host = host
+        self.__user = user
+        self.__password = password
+        self.__database = database
+        self.__port = port
+        self.__conexion = None
 
-    Carga las credenciales desde variables de entorno definidas en `.env`
-    usando `python-dotenv` y centraliza la apertura, verificación y cierre
-    de conexiones con `DictCursor`, `utf8mb4` y `autocommit=False`.
-    """
+    def conectar(self):
+        # Reutilizar una conexión abierta evita crear conexiones duplicadas.
+        if self.__conexion is not None and self.__conexion.open:
+            return self.__conexion
 
-    _instancia: Optional[ConexionBD] = None
-
-    def __new__(cls) -> ConexionBD:
-        """Garantiza una única instancia de ConexionBD (patrón Singleton)."""
-        if cls._instancia is None:
-            cls._instancia = super().__new__(cls)
-            cls._instancia._inicializado = False
-        return cls._instancia
-
-    def __init__(self) -> None:
-        """Inicializa los parámetros de conexión leyendo desde `.env`."""
-        if getattr(self, "_inicializado", False):
-            return
-
-        load_dotenv()
-
-        self._host: str = self._leer_env("DB_HOST")
-        self._port: int = self._leer_puerto("DB_PORT")
-        self._user: str = self._leer_env("DB_USER")
-        self._password: str = self._leer_env("DB_PASSWORD")
-        self._database: str = self._leer_env("DB_NAME")
-        self._conexion: Optional[PyMySQLConnection] = None
-        self._inicializado = True
-
-    @staticmethod
-    def _leer_env(clave: str) -> str:
-        """Lee y valida que una variable de entorno obligatoria exista."""
-        valor = os.getenv(clave)
-        if valor is None or not valor.strip():
-            raise EnvironmentError(
-                f"Falta la variable de entorno obligatoria '{clave}'. "
-                "Copia '.env.example' a '.env' y configura tus credenciales."
+        try:
+            self.__conexion = pymysql.connect(
+                host=self.__host,
+                user=self.__user,
+                password=self.__password,
+                database=self.__database,
+                port=self.__port,
+                charset="utf8mb4",
+                cursorclass=pymysql.cursors.DictCursor,
+                connect_timeout=5,
+                autocommit=True
             )
-        return valor.strip()
+            print("Conexión a MySQL establecida correctamente.")
+            return self.__conexion
+        except MySQLError:
+            self.__conexion = None
+            print("ERROR: no se pudo conectar. Revisa servidor, base y credenciales.")
+            return None
 
-    @classmethod
-    def _leer_puerto(cls, clave: str) -> int:
-        """Lee y valida el puerto TCP de MySQL como entero positivo."""
-        valor = cls._leer_env(clave)
-        try:
-            puerto = int(valor)
-        except ValueError as exc:
-            raise ValueError(
-                f"La variable '{clave}' debe ser un número entero válido."
-            ) from exc
-        if puerto <= 0 or puerto > 65535:
-            raise ValueError(f"El puerto '{clave}' debe estar entre 1 y 65535.")
-        return puerto
+    def desconectar(self):
+        if self.__conexion is not None:
+            try:
+                if self.__conexion.open:
+                    self.__conexion.close()
+                    print("Conexión cerrada correctamente.")
+            finally:
+                self.__conexion = None
 
-    @property
-    def host(self) -> str:
-        """Retorna el host configurado de MySQL."""
-        return self._host
 
-    @property
-    def port(self) -> int:
-        """Retorna el puerto configurado de MySQL."""
-        return self._port
+if __name__ == "__main__":
+    # Pedimos la contraseña sin mostrarla ni escribirla en el archivo.
+    db = ConexionDB(password=getpass("Contraseña de MySQL: "))
 
-    @property
-    def database(self) -> str:
-        """Retorna el nombre de la base de datos configurada."""
-        return self._database
+    try:
+        conexion = db.conectar()
+        if conexion is not None:
+            # DictCursor devuelve un diccionario; el alias define su clave.
+            with conexion.cursor() as cursor:
+                cursor.execute("SELECT 1 AS resultado")
+                fila = cursor.fetchone()
 
-    def _crear_conexion(self) -> PyMySQLConnection:
-        """Crea y retorna una nueva conexión PyMySQL configurada con DictCursor."""
-        return pymysql.connect(
-            host=self._host,
-            port=self._port,
-            user=self._user,
-            password=self._password,
-            database=self._database,
-            charset="utf8mb4",
-            cursorclass=pymysql.cursors.DictCursor,
-            autocommit=False,
-        )
-
-    def obtener_conexion(self) -> PyMySQLConnection:
-        """Obtiene una conexión activa a MySQL, reconectando si es necesario.
-
-        Returns:
-            PyMySQLConnection: Conexión activa con `DictCursor`, `utf8mb4` y
-            `autocommit=False` para controlar transacciones manualmente con
-            `commit()` y `rollback()`.
-
-        Raises:
-            ConnectionError: Si no es posible establecer conexión con MySQL.
-        """
-        try:
-            if self._conexion is not None and self._conexion.open:
-                try:
-                    self._conexion.ping(reconnect=False)
-                    return self._conexion
-                except MySQLError:
-                    self.cerrar_conexion()
-
-            self._conexion = self._crear_conexion()
-            return self._conexion
-        except MySQLError as exc:
-            raise ConnectionError(
-                f"No se pudo conectar a MySQL ({self._host}:{self._port}/{self._database}): {exc}"
-            ) from exc
-
-    @contextmanager
-    def obtener_cursor(
-        self,
-        dictionary: bool = True,
-        commit: bool = False,
-    ) -> Generator[PyMySQLCursor, None, None]:
-        """Provee un cursor administrado con `commit()` y `rollback()` manual.
-
-        Args:
-            dictionary: Si es True, usa `DictCursor` (valor por defecto de la
-                conexión); si es False, usa el cursor estándar posicional.
-            commit: Si es True, confirma la transacción con `conexion.commit()`
-                al salir sin errores.
-
-        Yields:
-            PyMySQLCursor: Cursor listo para ejecutar consultas parametrizadas (`%s`).
-        """
-        conexion = self.obtener_conexion()
-        try:
-            cursor_ctx = (
-                conexion.cursor()
-                if dictionary
-                else conexion.cursor(pymysql.cursors.Cursor)
-            )
-            with cursor_ctx as cursor:
-                yield cursor
-            if commit:
-                conexion.commit()
-        except Exception:
-            if conexion.open:
-                conexion.rollback()
-            raise
-
-    def cerrar_conexion(self) -> None:
-        """Cierra la conexión activa a MySQL si existe y está abierta."""
-        try:
-            if self._conexion is not None and self._conexion.open:
-                self._conexion.close()
-        finally:
-            self._conexion = None
-
-    @classmethod
-    def reiniciar_instancia(cls) -> None:
-        """Cierra la conexión actual y reinicia el Singleton (útil para pruebas)."""
-        if cls._instancia is not None:
-            cls._instancia.cerrar_conexion()
-            cls._instancia = None
+            if fila is not None and fila["resultado"] == 1:
+                print("Consulta de prueba: OK.")
+            else:
+                print("La consulta no devolvió el resultado esperado.")
+    except MySQLError:
+        print("ERROR: no se pudo completar la consulta de prueba.")
+    finally:
+        # También se cierra si la consulta falla.
+        db.desconectar()

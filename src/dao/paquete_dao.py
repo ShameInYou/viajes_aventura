@@ -4,22 +4,22 @@ from __future__ import annotations
 
 from typing import List, Optional
 
-from src.config.conexion import ConexionBD
+from src.config import ConexionDB, crear_conexion_db
 from src.models.paquete_turistico import PaqueteTuristico
 
 
 class PaqueteTuristicoDAO:
     """Data Access Object para `paquetes_turisticos` y `paquete_destinos` con PyMySQL.
 
-    Gestiona inserciones compuestas dentro de transacciones explícitas (`commit()`
-    y `rollback()`) usando `with conexion.cursor() as cursor:`, consultas
-    parametrizadas (`%s`) y acceso a columnas por nombre de clave (ej.
-    `fila["id"]`) gracias a `DictCursor`.
+    Gestiona inserciones compuestas dentro de transacciones explícitas (`begin()`,
+    `commit()` y `rollback()`) usando `with conexion.cursor() as cursor:`,
+    consultas parametrizadas (`%s`) y acceso a columnas por nombre de clave
+    (ej. `fila["id"]`) gracias a `DictCursor`.
     """
 
-    def __init__(self, conexion_bd: Optional[ConexionBD] = None) -> None:
+    def __init__(self, conexion_bd: Optional[ConexionDB] = None) -> None:
         """Inicializa el DAO inyectando el gestor de conexión a MySQL."""
-        self._bd: ConexionBD = conexion_bd or ConexionBD()
+        self._bd: ConexionDB = conexion_bd or crear_conexion_db()
 
     def crear(self, paquete: PaqueteTuristico) -> PaqueteTuristico:
         """Crea un paquete turístico y sus relaciones en `paquete_destinos`.
@@ -27,8 +27,9 @@ class PaqueteTuristicoDAO:
         # TODO: [Integrante 2 / Módulo Paquetes]
         # 1. Validar que `paquete.destinos` contenga al menos 1 destino con ID válido.
         # 2. Calcular `paquete.calcular_costo()` antes de insertar.
-        # 3. Obtener `conexion = self._bd.obtener_conexion()` y abrir transacción
-        #    única usando `with conexion.cursor() as cursor:` y consultas `%s`:
+        # 3. Obtener `conexion = self._bd.conectar()`, verificar que no sea `None`,
+        #    iniciar transacción con `conexion.begin()` y usar
+        #    `with conexion.cursor() as cursor:` con consultas `%s`:
         #    a) INSERT INTO paquetes_turisticos
         #       (nombre, fecha_inicio, fecha_fin, cupos_disponibles, margen_agencia, costo_total)
         #       VALUES (%s, %s, %s, %s, %s, %s)
@@ -53,7 +54,8 @@ class PaqueteTuristicoDAO:
         """Lista paquetes activos con cupos disponibles > 0 y fecha vigente.
 
         # TODO: [Integrante 2 / Módulo Paquetes]
-        # 1. Usar `with conexion.cursor() as cursor:` (`DictCursor`) y ejecutar
+        # 1. Obtener `conexion = self._bd.conectar()`, usar
+        #    `with conexion.cursor() as cursor:` (`DictCursor`) y ejecutar
         #    consulta SQL (con placeholders `%s` para cualquier parámetro):
         #    SELECT id, nombre, fecha_inicio, fecha_fin, cupos_disponibles,
         #           margen_agencia, costo_total
@@ -78,8 +80,9 @@ class PaqueteTuristicoDAO:
         """Busca un paquete turístico por su ID incluyendo sus destinos asociados.
 
         # TODO: [Integrante 2 / Módulo Paquetes]
-        # 1. Usar `with conexion.cursor() as cursor:` y consultar
-        #    `paquetes_turisticos` con consulta parametrizada (`WHERE id = %s`).
+        # 1. Obtener `conexion = self._bd.conectar()`, usar
+        #    `with conexion.cursor() as cursor:` y consultar `paquetes_turisticos`
+        #    con consulta parametrizada (`WHERE id = %s`).
         # 2. Si `fila = cursor.fetchone()` existe, acceder a sus columnas por clave
         #    gracias a `DictCursor` (ej. `fila["id"]`, `fila["nombre"]`,
         #    `fila["margen_agencia"]`) y consultar los destinos asociados con `%s`:
@@ -106,13 +109,12 @@ class PaqueteTuristicoDAO:
 
         # TODO: [Integrante 2 / Módulo Paquetes]
         # 1. Validar que `nuevos_cupos >= 0`.
-        # 2. Usar `with conexion.cursor() as cursor:` y ejecutar SQL parametrizado
-        #    con `%s`:
+        # 2. Obtener `conexion = self._bd.conectar()`, usar
+        #    `with conexion.cursor() as cursor:` y ejecutar SQL parametrizado `%s`:
         #    UPDATE paquetes_turisticos
         #    SET cupos_disponibles = %s
         #    WHERE id = %s
-        # 3. Ejecutar `conexion.commit()` (`conexion.rollback()` si falla) y
-        #    retornar `cursor.rowcount > 0`.
+        # 3. Retornar `cursor.rowcount > 0`.
 
         Args:
             paquete_id: ID del paquete a actualizar.

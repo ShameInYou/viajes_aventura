@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import List, Optional
 
-from src.config.conexion import ConexionBD
+from src.config import ConexionDB, crear_conexion_db
 from src.models.destino import Destino
 
 
@@ -16,23 +16,21 @@ class DestinoDAO:
     y eliminación lógica mediante la columna `activo`.
     """
 
-    def __init__(self, conexion_bd: Optional[ConexionBD] = None) -> None:
+    def __init__(self, conexion_bd: Optional[ConexionDB] = None) -> None:
         """Inicializa el DAO inyectando el gestor de conexión a MySQL."""
-        self._bd: ConexionBD = conexion_bd or ConexionBD()
+        self._bd: ConexionDB = conexion_bd or crear_conexion_db()
 
     def crear(self, destino: Destino) -> Destino:
         """Registra un nuevo destino turístico en la tabla `destinos`.
 
         # TODO: [Integrante 2 / Módulo Destinos]
-        # 1. Obtener `conexion = self._bd.obtener_conexion()` y usar
-        #    `with conexion.cursor() as cursor:`.
+        # 1. Obtener `conexion = self._bd.conectar()`, verificar que no sea `None`
+        #    y usar `with conexion.cursor() as cursor:`.
         # 2. Ejecutar SQL parametrizado con `%s`:
         #    INSERT INTO destinos (nombre, descripcion, ubicacion, costo_base, activo)
         #    VALUES (%s, %s, %s, %s, %s)
-        # 3. Ejecutar `conexion.commit()`, asignar `destino.id = cursor.lastrowid`
-        #    y retornar `destino`.
-        # 4. Ejecutar `conexion.rollback()` ante error y manejar
-        #    `pymysql.IntegrityError` si el nombre ya existe.
+        # 3. Asignar `destino.id = cursor.lastrowid` y retornar `destino`.
+        # 4. Manejar `pymysql.IntegrityError` si el nombre ya existe.
 
         Args:
             destino: Entidad `Destino` validada.
@@ -49,13 +47,12 @@ class DestinoDAO:
 
         # TODO: [Integrante 2 / Módulo Destinos]
         # 1. Verificar que `destino.id` no sea None.
-        # 2. Usar `with conexion.cursor() as cursor:` y ejecutar SQL parametrizado
-        #    con `%s`:
+        # 2. Obtener `conexion = self._bd.conectar()`, usar
+        #    `with conexion.cursor() as cursor:` y ejecutar SQL parametrizado `%s`:
         #    UPDATE destinos
         #    SET nombre = %s, descripcion = %s, ubicacion = %s, costo_base = %s
         #    WHERE id = %s
-        # 3. Ejecutar `conexion.commit()` (`conexion.rollback()` si falla) y
-        #    retornar `cursor.rowcount > 0`.
+        # 3. Retornar `cursor.rowcount > 0`.
 
         Args:
             destino: Entidad `Destino` con `id` existente y datos actualizados.
@@ -71,11 +68,10 @@ class DestinoDAO:
         """Realiza la baja lógica de un destino (`activo = FALSE`).
 
         # TODO: [Integrante 2 / Módulo Destinos]
-        # 1. Usar `with conexion.cursor() as cursor:` y ejecutar SQL parametrizado
-        #    con `%s`:
+        # 1. Obtener `conexion = self._bd.conectar()`, usar
+        #    `with conexion.cursor() as cursor:` y ejecutar SQL parametrizado `%s`:
         #    UPDATE destinos SET activo = FALSE WHERE id = %s AND activo = TRUE
-        # 2. Ejecutar `conexion.commit()` (`conexion.rollback()` si falla) y
-        #    retornar `cursor.rowcount > 0`.
+        # 2. Retornar `cursor.rowcount > 0`.
 
         Args:
             destino_id: Identificador único del destino a desactivar.
@@ -91,8 +87,9 @@ class DestinoDAO:
         """Lista todos los destinos activos ordenados alfabéticamente.
 
         # TODO: [Integrante 2 / Módulo Destinos]
-        # 1. Usar `with conexion.cursor() as cursor:` (con `DictCursor`) y
-        #    ejecutar SQL (manteniendo estándar parametrizado `%s` ante filtros):
+        # 1. Obtener `conexion = self._bd.conectar()`, usar
+        #    `with conexion.cursor() as cursor:` (`DictCursor`) y ejecutar SQL
+        #    (manteniendo estándar parametrizado `%s` ante filtros):
         #    SELECT id, nombre, descripcion, ubicacion, costo_base, activo
         #    FROM destinos
         #    WHERE activo = TRUE
@@ -113,8 +110,8 @@ class DestinoDAO:
         """Obtiene un destino específico por su ID.
 
         # TODO: [Integrante 2 / Módulo Destinos]
-        # 1. Usar `with conexion.cursor() as cursor:` y ejecutar SQL parametrizado
-        #    con `%s`:
+        # 1. Obtener `conexion = self._bd.conectar()`, usar
+        #    `with conexion.cursor() as cursor:` y ejecutar SQL parametrizado `%s`:
         #    SELECT id, nombre, descripcion, ubicacion, costo_base, activo
         #    FROM destinos
         #    WHERE id = %s

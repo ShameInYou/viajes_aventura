@@ -4,22 +4,22 @@ from __future__ import annotations
 
 from typing import List, Optional
 
-from src.config.conexion import ConexionBD
+from src.config import ConexionDB, crear_conexion_db
 from src.models.reserva import Reserva
 
 
 class ReservaDAO:
     """Data Access Object exclusivo para la tabla `reservas` usando PyMySQL.
 
-    Implementa operaciones transaccionales ACID (`commit()` / `rollback()`)
-    mediante `with conexion.cursor() as cursor:`, consultas parametrizadas `%s`
-    y acceso a columnas por nombre de clave (ej. `fila["id"]`) gracias a
-    `DictCursor`, evitando sobreventa al descontar cupos de `paquetes_turisticos`.
+    Implementa operaciones transaccionales ACID (`begin()`, `commit()`,
+    `rollback()`) mediante `with conexion.cursor() as cursor:`, consultas
+    parametrizadas `%s` y acceso a columnas por nombre de clave (ej.
+    `fila["id"]`) gracias a `DictCursor`, evitando sobreventa al descontar cupos.
     """
 
-    def __init__(self, conexion_bd: Optional[ConexionBD] = None) -> None:
+    def __init__(self, conexion_bd: Optional[ConexionDB] = None) -> None:
         """Inicializa el DAO inyectando el gestor de conexión a MySQL."""
-        self._bd: ConexionBD = conexion_bd or ConexionBD()
+        self._bd: ConexionDB = conexion_bd or crear_conexion_db()
 
     def crear_reserva_transaccional(
         self,
@@ -30,9 +30,11 @@ class ReservaDAO:
         """Crea una reserva descontando atómicamente los cupos del paquete.
 
         # TODO: [Integrante 3 / Módulo Reservas]
-        # Implementar dentro de UNA única transacción manual (`conexion.commit()`
-        # al finalizar y `conexion.rollback()` en error), obteniendo `conexion` y
-        # usando `with conexion.cursor() as cursor:` con consultas `%s`:
+        # Implementar dentro de UNA única transacción: obtener
+        # `conexion = self._bd.conectar()`, verificar que no sea `None`, iniciar
+        # con `conexion.begin()`, ejecutar `conexion.commit()` al finalizar (y
+        # `conexion.rollback()` en error), usando `with conexion.cursor() as cursor:`
+        # y consultas `%s`:
         # 1. Validar `cantidad_personas > 0`.
         # 2. Bloquear fila del paquete para lectura segura (SQL parametrizado `%s`):
         #    SELECT costo_total, cupos_disponibles, activo
@@ -70,7 +72,8 @@ class ReservaDAO:
         """Obtiene el historial de reservas de un cliente específico.
 
         # TODO: [Integrante 3 / Módulo Reservas]
-        # 1. Usar `with conexion.cursor() as cursor:` y ejecutar SQL parametrizado `%s`:
+        # 1. Obtener `conexion = self._bd.conectar()`, usar
+        #    `with conexion.cursor() as cursor:` y ejecutar SQL parametrizado `%s`:
         #    SELECT id, usuario_id, paquete_id, fecha_reserva,
         #           cantidad_personas, monto_total, estado
         #    FROM reservas
@@ -95,7 +98,8 @@ class ReservaDAO:
         """Lista todas las reservas registradas (vista exclusiva de Administrador).
 
         # TODO: [Integrante 3 / Módulo Reservas]
-        # 1. Usar `with conexion.cursor() as cursor:` y ejecutar SQL (usando
+        # 1. Obtener `conexion = self._bd.conectar()`, usar
+        #    `with conexion.cursor() as cursor:` y ejecutar SQL (usando
         #    placeholders `%s` ante cualquier parámetro):
         #    SELECT id, usuario_id, paquete_id, fecha_reserva,
         #           cantidad_personas, monto_total, estado

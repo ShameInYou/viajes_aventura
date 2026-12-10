@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import sys
 
-from src.config.conexion import ConexionBD
+from src.config import ConexionDB, crear_conexion_db
 from src.views.menu_principal import MenuPrincipal
 
 
@@ -14,9 +14,9 @@ def main() -> int:
     Returns:
         int: Código de salida del proceso (0 éxito, 1 error controlado).
     """
-    conexion_bd: ConexionBD | None = None
+    conexion_bd: ConexionDB | None = None
     try:
-        conexion_bd = ConexionBD()
+        conexion_bd = crear_conexion_db()
         menu = MenuPrincipal()
         menu.mostrar()
         return 0
@@ -36,7 +36,7 @@ def main() -> int:
         return 1
     finally:
         if conexion_bd is not None:
-            conexion_bd.cerrar_conexion()
+            conexion_bd.desconectar()
 
 
 if __name__ == "__main__":
