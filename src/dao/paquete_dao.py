@@ -9,10 +9,12 @@ from src.models.paquete_turistico import PaqueteTuristico
 
 
 class PaqueteTuristicoDAO:
-    """Data Access Object para `paquetes_turisticos` y `paquete_destinos`.
+    """Data Access Object para `paquetes_turisticos` y `paquete_destinos` con PyMySQL.
 
-    Gestiona inserciones compuestas dentro de transacciones explícitas para
-    garantizar integridad referencial entre el paquete y sus destinos.
+    Gestiona inserciones compuestas dentro de transacciones explícitas (`commit()`
+    y `rollback()`) usando `with conexion.cursor() as cursor:`, consultas
+    parametrizadas (`%s`) y acceso a columnas por nombre de clave (ej.
+    `fila["id"]`) gracias a `DictCursor`.
     """
 
     def __init__(self, conexion_bd: Optional[ConexionBD] = None) -> None:
@@ -25,7 +27,8 @@ class PaqueteTuristicoDAO:
         # TODO: [Integrante 2 / Módulo Paquetes]
         # 1. Validar que `paquete.destinos` contenga al menos 1 destino con ID válido.
         # 2. Calcular `paquete.calcular_costo()` antes de insertar.
-        # 3. Abrir transacción única con `self._bd.obtener_cursor(commit=True)`:
+        # 3. Obtener `conexion = self._bd.obtener_conexion()` y abrir transacción
+        #    única usando `with conexion.cursor() as cursor:` y consultas `%s`:
         #    a) INSERT INTO paquetes_turisticos
         #       (nombre, fecha_inicio, fecha_fin, cupos_disponibles, margen_agencia, costo_total)
         #       VALUES (%s, %s, %s, %s, %s, %s)
@@ -33,7 +36,8 @@ class PaqueteTuristicoDAO:
         #    c) Por cada destino (con `orden_visita` = 1, 2, ...):
         #       INSERT INTO paquete_destinos (paquete_id, destino_id, orden_visita)
         #       VALUES (%s, %s, %s)
-        # 4. Ante cualquier error se ejecuta rollback automático y se propaga la excepción.
+        # 4. Ejecutar `conexion.commit()` al finalizar; ante cualquier error ejecutar
+        #    `conexion.rollback()` y propagar la excepción.
 
         Args:
             paquete: Entidad `PaqueteTuristico` con destinos asociados.
@@ -49,14 +53,18 @@ class PaqueteTuristicoDAO:
         """Lista paquetes activos con cupos disponibles > 0 y fecha vigente.
 
         # TODO: [Integrante 2 / Módulo Paquetes]
-        # 1. Ejecutar consulta SQL parametrizada/segura:
+        # 1. Usar `with conexion.cursor() as cursor:` (`DictCursor`) y ejecutar
+        #    consulta SQL (con placeholders `%s` para cualquier parámetro):
         #    SELECT id, nombre, fecha_inicio, fecha_fin, cupos_disponibles,
         #           margen_agencia, costo_total
         #    FROM paquetes_turisticos
         #    WHERE activo = TRUE AND cupos_disponibles > 0
         #    ORDER BY fecha_inicio ASC
-        # 2. Para cada paquete, opcionalmente hidratar sus `destinos` mediante
-        #    JOIN sobre `paquete_destinos` y `destinos`.
+        # 2. Leer cada fila de `cursor.fetchall()` accediendo por nombre de clave
+        #    gracias a `DictCursor` (ej. `fila["id"]`, `fila["nombre"]`,
+        #    `fila["fecha_inicio"]`, `fila["cupos_disponibles"]`) y, opcionalmente,
+        #    hidratar sus `destinos` mediante JOIN parametrizado (`%s`) sobre
+        #    `paquete_destinos` y `destinos`.
         # 3. Retornar lista de `PaqueteTuristico`.
 
         Returns:
@@ -70,13 +78,17 @@ class PaqueteTuristicoDAO:
         """Busca un paquete turístico por su ID incluyendo sus destinos asociados.
 
         # TODO: [Integrante 2 / Módulo Paquetes]
-        # 1. Consultar `paquetes_turisticos` WHERE id = %s.
-        # 2. Si existe, consultar los destinos asociados mediante:
+        # 1. Usar `with conexion.cursor() as cursor:` y consultar
+        #    `paquetes_turisticos` con consulta parametrizada (`WHERE id = %s`).
+        # 2. Si `fila = cursor.fetchone()` existe, acceder a sus columnas por clave
+        #    gracias a `DictCursor` (ej. `fila["id"]`, `fila["nombre"]`,
+        #    `fila["margen_agencia"]`) y consultar los destinos asociados con `%s`:
         #    SELECT d.id, d.nombre, d.descripcion, d.ubicacion, d.costo_base, d.activo
         #    FROM destinos d
         #    INNER JOIN paquete_destinos pd ON pd.destino_id = d.id
         #    WHERE pd.paquete_id = %s
         #    ORDER BY pd.orden_visita ASC
+        #    accediendo también a cada destino por clave (ej. `d_fila["id"]`).
         # 3. Construir y retornar `PaqueteTuristico` o `None` si no existe.
 
         Args:
@@ -94,11 +106,13 @@ class PaqueteTuristicoDAO:
 
         # TODO: [Integrante 2 / Módulo Paquetes]
         # 1. Validar que `nuevos_cupos >= 0`.
-        # 2. Ejecutar SQL parametrizado con `commit=True`:
+        # 2. Usar `with conexion.cursor() as cursor:` y ejecutar SQL parametrizado
+        #    con `%s`:
         #    UPDATE paquetes_turisticos
         #    SET cupos_disponibles = %s
         #    WHERE id = %s
-        # 3. Retornar `cursor.rowcount > 0`.
+        # 3. Ejecutar `conexion.commit()` (`conexion.rollback()` si falla) y
+        #    retornar `cursor.rowcount > 0`.
 
         Args:
             paquete_id: ID del paquete a actualizar.

@@ -9,10 +9,11 @@ from src.models.destino import Destino
 
 
 class DestinoDAO:
-    """Data Access Object exclusivo para la tabla `destinos`.
+    """Data Access Object exclusivo para la tabla `destinos` usando PyMySQL.
 
-    Utiliza exclusivamente consultas parametrizadas (`%s`) y eliminación lógica
-    mediante la columna `activo`.
+    Utiliza `with conexion.cursor() as cursor:`, consultas parametrizadas (`%s`),
+    acceso a columnas por nombre de clave (ej. `fila["id"]`) gracias a `DictCursor`
+    y eliminación lógica mediante la columna `activo`.
     """
 
     def __init__(self, conexion_bd: Optional[ConexionBD] = None) -> None:
@@ -23,11 +24,15 @@ class DestinoDAO:
         """Registra un nuevo destino turístico en la tabla `destinos`.
 
         # TODO: [Integrante 2 / Módulo Destinos]
-        # 1. Ejecutar SQL parametrizado con `commit=True`:
+        # 1. Obtener `conexion = self._bd.obtener_conexion()` y usar
+        #    `with conexion.cursor() as cursor:`.
+        # 2. Ejecutar SQL parametrizado con `%s`:
         #    INSERT INTO destinos (nombre, descripcion, ubicacion, costo_base, activo)
         #    VALUES (%s, %s, %s, %s, %s)
-        # 2. Asignar `destino.id = cursor.lastrowid` y retornar `destino`.
-        # 3. Manejar `IntegrityError` si el nombre ya existe.
+        # 3. Ejecutar `conexion.commit()`, asignar `destino.id = cursor.lastrowid`
+        #    y retornar `destino`.
+        # 4. Ejecutar `conexion.rollback()` ante error y manejar
+        #    `pymysql.IntegrityError` si el nombre ya existe.
 
         Args:
             destino: Entidad `Destino` validada.
@@ -44,11 +49,13 @@ class DestinoDAO:
 
         # TODO: [Integrante 2 / Módulo Destinos]
         # 1. Verificar que `destino.id` no sea None.
-        # 2. Ejecutar SQL parametrizado con `commit=True`:
+        # 2. Usar `with conexion.cursor() as cursor:` y ejecutar SQL parametrizado
+        #    con `%s`:
         #    UPDATE destinos
         #    SET nombre = %s, descripcion = %s, ubicacion = %s, costo_base = %s
         #    WHERE id = %s
-        # 3. Retornar `cursor.rowcount > 0`.
+        # 3. Ejecutar `conexion.commit()` (`conexion.rollback()` si falla) y
+        #    retornar `cursor.rowcount > 0`.
 
         Args:
             destino: Entidad `Destino` con `id` existente y datos actualizados.
@@ -64,9 +71,11 @@ class DestinoDAO:
         """Realiza la baja lógica de un destino (`activo = FALSE`).
 
         # TODO: [Integrante 2 / Módulo Destinos]
-        # 1. Ejecutar SQL parametrizado con `commit=True`:
+        # 1. Usar `with conexion.cursor() as cursor:` y ejecutar SQL parametrizado
+        #    con `%s`:
         #    UPDATE destinos SET activo = FALSE WHERE id = %s AND activo = TRUE
-        # 2. Retornar `cursor.rowcount > 0`.
+        # 2. Ejecutar `conexion.commit()` (`conexion.rollback()` si falla) y
+        #    retornar `cursor.rowcount > 0`.
 
         Args:
             destino_id: Identificador único del destino a desactivar.
@@ -82,12 +91,16 @@ class DestinoDAO:
         """Lista todos los destinos activos ordenados alfabéticamente.
 
         # TODO: [Integrante 2 / Módulo Destinos]
-        # 1. Ejecutar SQL:
+        # 1. Usar `with conexion.cursor() as cursor:` (con `DictCursor`) y
+        #    ejecutar SQL (manteniendo estándar parametrizado `%s` ante filtros):
         #    SELECT id, nombre, descripcion, ubicacion, costo_base, activo
         #    FROM destinos
         #    WHERE activo = TRUE
         #    ORDER BY nombre ASC
-        # 2. Mapear cada fila a `Destino(...)` y retornar la lista.
+        # 2. Recorrer `cursor.fetchall()` accediendo a columnas por nombre de clave
+        #    (ej. `fila["id"]`, `fila["nombre"]`, `fila["descripcion"]`,
+        #    `fila["ubicacion"]`, `fila["costo_base"]`, `fila["activo"]`),
+        #    mapear cada fila a `Destino(...)` y retornar la lista.
 
         Returns:
             List[Destino]: Lista de destinos con `activo = True`.
@@ -100,12 +113,15 @@ class DestinoDAO:
         """Obtiene un destino específico por su ID.
 
         # TODO: [Integrante 2 / Módulo Destinos]
-        # 1. Ejecutar SQL parametrizado:
+        # 1. Usar `with conexion.cursor() as cursor:` y ejecutar SQL parametrizado
+        #    con `%s`:
         #    SELECT id, nombre, descripcion, ubicacion, costo_base, activo
         #    FROM destinos
         #    WHERE id = %s
         #    LIMIT 1
-        # 2. Retornar `Destino(...)` o `None` si no existe.
+        # 2. Obtener `fila = cursor.fetchone()`. Si existe, acceder por nombre de
+        #    clave gracias a `DictCursor` (ej. `fila["id"]`, `fila["nombre"]`)
+        #    y retornar `Destino(...)`, o `None` si no existe.
 
         Args:
             destino_id: Identificador del destino.

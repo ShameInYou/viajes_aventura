@@ -9,10 +9,11 @@ from src.models.usuario import Usuario
 
 
 class UsuarioDAO:
-    """Data Access Object exclusivo para la tabla `usuarios`.
+    """Data Access Object exclusivo para la tabla `usuarios` usando PyMySQL.
 
-    Todas las consultas deben ejecutarse mediante placeholders `%s` para
-    prevenir inyección SQL.
+    Todas las consultas deben ejecutarse mediante `with conexion.cursor() as cursor:`,
+    consultas parametrizadas con placeholders `%s` para prevenir inyección SQL,
+    y acceso a columnas por nombre de clave (ej. `fila["id"]`) gracias a `DictCursor`.
     """
 
     def __init__(self, conexion_bd: Optional[ConexionBD] = None) -> None:
@@ -23,13 +24,16 @@ class UsuarioDAO:
         """Inserta un nuevo usuario en la base de datos.
 
         # TODO: [Integrante 1 / Módulo Seguridad/Auth]
-        # 1. Usar `with self._bd.obtener_cursor(commit=True) as cursor:`
-        # 2. Ejecutar SQL parametrizado:
+        # 1. Obtener conexión (`conexion = self._bd.obtener_conexion()`) y abrir
+        #    cursor con `with conexion.cursor() as cursor:` (`DictCursor`).
+        # 2. Ejecutar SQL parametrizado con `%s`:
         #    INSERT INTO usuarios (nombre, email, password_hash, rol, activo)
         #    VALUES (%s, %s, %s, %s, %s)
-        # 3. Asignar `usuario.id = cursor.lastrowid` y retornar `usuario`.
-        # 4. Capturar `mysql.connector.IntegrityError` (email duplicado) y
-        #    lanzar `ValueError("El correo ya se encuentra registrado.")`.
+        # 3. Confirmar la transacción con `conexion.commit()`, asignar
+        #    `usuario.id = cursor.lastrowid` y retornar `usuario`.
+        # 4. En caso de error ejecutar `conexion.rollback()`; capturar
+        #    `pymysql.IntegrityError` (email duplicado) y lanzar
+        #    `ValueError("El correo ya se encuentra registrado.")`.
 
         Args:
             usuario: Entidad `Usuario` con `password_hash` generado por bcrypt.
@@ -46,13 +50,17 @@ class UsuarioDAO:
 
         # TODO: [Integrante 1 / Módulo Seguridad/Auth]
         # 1. Validar/normalizar `email` con `Validador.validar_email(email)`.
-        # 2. Ejecutar SQL parametrizado:
+        # 2. Obtener conexión y abrir cursor con `with conexion.cursor() as cursor:`.
+        # 3. Ejecutar SQL parametrizado con `%s`:
         #    SELECT id, nombre, email, password_hash, rol, activo
         #    FROM usuarios
         #    WHERE email = %s
         #    LIMIT 1
-        # 3. Si `fila` es None, retornar None; si existe, instanciar y retornar
-        #    el objeto `Usuario(...)`.
+        # 4. Obtener `fila = cursor.fetchone()`. Si `fila` es None, retornar None;
+        #    si existe, acceder a las columnas por nombre de clave gracias a
+        #    `DictCursor` (ej. `fila["id"]`, `fila["nombre"]`, `fila["email"]`,
+        #    `fila["password_hash"]`, `fila["rol"]`, `fila["activo"]`) para
+        #    instanciar y retornar `Usuario(...)`.
 
         Args:
             email: Correo electrónico a buscar.

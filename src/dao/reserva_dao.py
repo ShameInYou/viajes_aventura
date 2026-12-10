@@ -9,10 +9,12 @@ from src.models.reserva import Reserva
 
 
 class ReservaDAO:
-    """Data Access Object exclusivo para la tabla `reservas`.
+    """Data Access Object exclusivo para la tabla `reservas` usando PyMySQL.
 
-    Implementa operaciones transaccionales ACID para evitar sobreventa
-    (race conditions) al descontar cupos de `paquetes_turisticos`.
+    Implementa operaciones transaccionales ACID (`commit()` / `rollback()`)
+    mediante `with conexion.cursor() as cursor:`, consultas parametrizadas `%s`
+    y acceso a columnas por nombre de clave (ej. `fila["id"]`) gracias a
+    `DictCursor`, evitando sobreventa al descontar cupos de `paquetes_turisticos`.
     """
 
     def __init__(self, conexion_bd: Optional[ConexionBD] = None) -> None:
@@ -28,25 +30,29 @@ class ReservaDAO:
         """Crea una reserva descontando atómicamente los cupos del paquete.
 
         # TODO: [Integrante 3 / Módulo Reservas]
-        # Implementar dentro de UNA única transacción (`commit=True`, rollback en error):
+        # Implementar dentro de UNA única transacción manual (`conexion.commit()`
+        # al finalizar y `conexion.rollback()` en error), obteniendo `conexion` y
+        # usando `with conexion.cursor() as cursor:` con consultas `%s`:
         # 1. Validar `cantidad_personas > 0`.
-        # 2. Bloquear fila del paquete para lectura segura:
+        # 2. Bloquear fila del paquete para lectura segura (SQL parametrizado `%s`):
         #    SELECT costo_total, cupos_disponibles, activo
         #    FROM paquetes_turisticos
         #    WHERE id = %s
         #    FOR UPDATE
-        # 3. Verificar que el paquete exista, esté activo y tenga
-        #    `cupos_disponibles >= cantidad_personas` (si no, lanzar ValueError).
-        # 4. Calcular `monto_total = Decimal(costo_total) * cantidad_personas`.
-        # 5. Descontar cupos de manera atómica:
+        # 3. Obtener `fila = cursor.fetchone()` y acceder a sus columnas por clave
+        #    gracias a `DictCursor` (`fila["costo_total"]`, `fila["cupos_disponibles"]`,
+        #    `fila["activo"]`); verificar que exista, esté activo y tenga
+        #    `fila["cupos_disponibles"] >= cantidad_personas` (si no, lanzar ValueError).
+        # 4. Calcular `monto_total = Decimal(str(fila["costo_total"])) * cantidad_personas`.
+        # 5. Descontar cupos de manera atómica con `%s`:
         #    UPDATE paquetes_turisticos
         #    SET cupos_disponibles = cupos_disponibles - %s
         #    WHERE id = %s AND cupos_disponibles >= %s
         #    Verificar `cursor.rowcount == 1`.
-        # 6. Insertar registro en `reservas`:
+        # 6. Insertar registro en `reservas` con `%s`:
         #    INSERT INTO reservas (usuario_id, paquete_id, cantidad_personas, monto_total, estado)
         #    VALUES (%s, %s, %s, %s, 'CONFIRMADA')
-        # 7. Retornar entidad `Reserva` persistida con `id_reserva=cursor.lastrowid`.
+        # 7. Ejecutar `conexion.commit()` y retornar `Reserva` con `id_reserva=cursor.lastrowid`.
 
         Args:
             usuario_id: ID del cliente autenticado.
@@ -64,13 +70,16 @@ class ReservaDAO:
         """Obtiene el historial de reservas de un cliente específico.
 
         # TODO: [Integrante 3 / Módulo Reservas]
-        # 1. Ejecutar SQL parametrizado:
+        # 1. Usar `with conexion.cursor() as cursor:` y ejecutar SQL parametrizado `%s`:
         #    SELECT id, usuario_id, paquete_id, fecha_reserva,
         #           cantidad_personas, monto_total, estado
         #    FROM reservas
         #    WHERE usuario_id = %s
         #    ORDER BY fecha_reserva DESC
-        # 2. Mapear cada fila a `Reserva(...)` y retornar la lista.
+        # 2. Recorrer `cursor.fetchall()` accediendo a las columnas por nombre de
+        #    clave gracias a `DictCursor` (ej. `fila["id"]`, `fila["usuario_id"]`,
+        #    `fila["paquete_id"]`, `fila["fecha_reserva"]`, `fila["cantidad_personas"]`,
+        #    `fila["monto_total"]`, `fila["estado"]`), mapear a `Reserva(...)` y retornar.
 
         Args:
             usuario_id: ID del cliente.
@@ -86,12 +95,15 @@ class ReservaDAO:
         """Lista todas las reservas registradas (vista exclusiva de Administrador).
 
         # TODO: [Integrante 3 / Módulo Reservas]
-        # 1. Ejecutar SQL:
+        # 1. Usar `with conexion.cursor() as cursor:` y ejecutar SQL (usando
+        #    placeholders `%s` ante cualquier parámetro):
         #    SELECT id, usuario_id, paquete_id, fecha_reserva,
         #           cantidad_personas, monto_total, estado
         #    FROM reservas
         #    ORDER BY fecha_reserva DESC
-        # 2. Mapear cada fila a `Reserva(...)` y retornar la lista.
+        # 2. Recorrer `cursor.fetchall()` accediendo por nombre de clave gracias a
+        #    `DictCursor` (ej. `fila["id"]`, `fila["usuario_id"]`, `fila["estado"]`),
+        #    mapear cada fila a `Reserva(...)` y retornar la lista.
 
         Returns:
             List[Reserva]: Historial completo de reservas del sistema.

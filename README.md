@@ -62,7 +62,7 @@ Sistema de gestión y reservas turísticas desarrollado en **Python 3.x** bajo a
 viajes_aventura/
 ├── .env.example                 # Plantilla de variables de entorno (MySQL)
 ├── .gitignore                   # Exclusión de .env, venv/, __pycache__/ y .vscode/
-├── requirements.txt             # Dependencias: mysql-connector-python, bcrypt, python-dotenv
+├── requirements.txt             # Dependencias: PyMySQL, bcrypt, python-dotenv
 ├── README.md                    # Documentación, mapeo Trello y flujo Git
 ├── database/
 │   └── schema.sql               # Script DDL en 3FN (5 tablas + datos semilla)
