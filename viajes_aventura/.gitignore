@@ -1,0 +1,36 @@
+# Variables de entorno y credenciales sensibles
+.env
+.env.*
+!.env.example
+
+# Caché y artefactos compilados de Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+
+# Entornos virtuales
+venv/
+.venv/
+env/
+ENV/
+
+# IDEs y editores
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# Distribución, logs y pruebas
+build/
+dist/
+*.egg-info/
+.pytest_cache/
+.coverage
+htmlcov/
+*.log
+
+# Sistema operativo
+.DS_Store
+Thumbs.db
