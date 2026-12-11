@@ -101,12 +101,14 @@ class Destino:
     def desactivar(self) -> None:
         """Marca el destino como inactivo (eliminación lógica en dominio).
 
-        # TODO: [Integrante 2 / Módulo Destinos] Validar reglas de negocio
-        # adicionales si se requiere impedir desactivar destinos ya inactivos.
+        Raises:
+            ValueError: Si el destino ya se encuentra inactivo.
         """
-        raise NotImplementedError(
-            "TODO: [Integrante 2 / Módulo Destinos] Implementar desactivar()."
-        )
+        if not self._activo:
+            raise ValueError(
+                f"El destino '{self._nombre}' ya se encuentra inactivo."
+            )
+        self._activo = False
 
     def __repr__(self) -> str:
         return (
