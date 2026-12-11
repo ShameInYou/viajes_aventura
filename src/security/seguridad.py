@@ -25,7 +25,8 @@ class Seguridad:
             str: Hash bcrypt codificado en UTF-8 listo para almacenar en MySQL.
 
         Raises:
-            ValueError: Si la contraseña es nula, vacía o menor a 8 caracteres.
+            ValueError: Si la contraseña es nula, vacía, menor a 8 caracteres
+                o supera el límite de 72 bytes de bcrypt.
         """
         if not isinstance(password, str) or not password.strip():
             raise ValueError("La contraseña no puede estar vacía.")
@@ -33,6 +34,9 @@ class Seguridad:
             raise ValueError("La contraseña debe tener al menos 8 caracteres.")
 
         password_bytes = password.encode("utf-8")
+        if len(password_bytes) > 72:
+            raise ValueError("La contraseña no puede superar los 72 bytes.")
+
         salt = bcrypt.gensalt(rounds=cls._COST_FACTOR)
         hash_bytes = bcrypt.hashpw(password_bytes, salt)
         return hash_bytes.decode("utf-8")
