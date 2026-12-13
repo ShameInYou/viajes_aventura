@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
-from typing import List, Optional
+from typing import Any, Dict, List, Optional
+
+import pymysql
+from pymysql.connections import Connection
 
 from src.config import ConexionDB, crear_conexion_db
 from src.models.destino import Destino
@@ -20,58 +23,130 @@ class DestinoDAO:
         """Inicializa el DAO inyectando el gestor de conexión a MySQL."""
         self._bd: ConexionDB = conexion_bd or crear_conexion_db()
 
+    def _obtener_conexion(self) -> Connection:
+        """Obtiene una conexión activa a MySQL o lanza ConnectionError."""
+        conexion = self._bd.conectar()
+        if conexion is None:
+            raise ConnectionError(
+                "No se pudo establecer la conexión con la base de datos MySQL."
+            )
+        return conexion
+
+    @staticmethod
+    def _validar_id(destino_id: int) -> int:
+        """Valida que el identificador de destino sea un entero positivo."""
+        if (
+            isinstance(destino_id, bool)
+            or not isinstance(destino_id, int)
+            or destino_id <= 0
+        ):
+            raise ValueError("El 'destino_id' debe ser un entero positivo.")
+        return destino_id
+
+    @staticmethod
+    def _mapear_fila(fila: Dict[str, Any]) -> Destino:
+        """Convierte una fila de `DictCursor` en una entidad `Destino`."""
+        return Destino(
+            id_destino=int(fila["id"]),
+            nombre=fila["nombre"],
+            descripcion=fila["descripcion"],
+            ubicacion=fila["ubicacion"],
+            costo_base=fila["costo_base"],
+            activo=bool(fila["activo"]),
+        )
+
     def crear(self, destino: Destino) -> Destino:
         """Registra un nuevo destino turístico en la tabla `destinos`.
-
-        # TODO: [Integrante 2 / Módulo Destinos]
-        # 1. Obtener `conexion = self._bd.conectar()`, verificar que no sea `None`
-        #    y usar `with conexion.cursor() as cursor:`.
-        # 2. Ejecutar SQL parametrizado con `%s`:
-        #    INSERT INTO destinos (nombre, descripcion, ubicacion, costo_base, activo)
-        #    VALUES (%s, %s, %s, %s, %s)
-        # 3. Asignar `destino.id = cursor.lastrowid` y retornar `destino`.
-        # 4. Manejar `pymysql.IntegrityError` si el nombre ya existe.
 
         Args:
             destino: Entidad `Destino` validada.
 
         Returns:
             Destino: Entidad persistida con su `id` asignado.
+
+        Raises:
+            TypeError: Si `destino` no es instancia de `Destino`.
+            ValueError: Si ya existe un destino con el mismo nombre.
+            ConnectionError: Si falla la conexión con MySQL.
         """
-        raise NotImplementedError(
-            "TODO: [Integrante 2 / Módulo Destinos] Implementar DestinoDAO.crear()."
+        if not isinstance(destino, Destino):
+            raise TypeError("Se esperaba una instancia válida de Destino.")
+
+        conexion = self._obtener_conexion()
+        sql = """
+            INSERT INTO destinos (nombre, descripcion, ubicacion, costo_base, activo)
+            VALUES (%s, %s, %s, %s, %s)
+        """
+        parametros = (
+            destino.nombre,
+            destino.descripcion,
+            destino.ubicacion,
+            destino.costo_base,
+            destino.activo,
         )
+
+        try:
+            with conexion.cursor() as cursor:
+                cursor.execute(sql, parametros)
+                destino.id = int(cursor.lastrowid)
+            conexion.commit()
+            return destino
+        except pymysql.IntegrityError as exc:
+            conexion.rollback()
+            raise ValueError(
+                f"Ya existe un destino registrado con el nombre '{destino.nombre}'."
+            ) from exc
 
     def actualizar(self, destino: Destino) -> bool:
         """Actualiza los datos de un destino existente por su ID.
-
-        # TODO: [Integrante 2 / Módulo Destinos]
-        # 1. Verificar que `destino.id` no sea None.
-        # 2. Obtener `conexion = self._bd.conectar()`, usar
-        #    `with conexion.cursor() as cursor:` y ejecutar SQL parametrizado `%s`:
-        #    UPDATE destinos
-        #    SET nombre = %s, descripcion = %s, ubicacion = %s, costo_base = %s
-        #    WHERE id = %s
-        # 3. Retornar `cursor.rowcount > 0`.
 
         Args:
             destino: Entidad `Destino` con `id` existente y datos actualizados.
 
         Returns:
             bool: True si se modificó al menos una fila.
+
+        Raises:
+            TypeError: Si `destino` no es instancia de `Destino`.
+            ValueError: Si el destino no tiene un `id` válido o el nombre se duplica.
+            ConnectionError: Si falla la conexión con MySQL.
         """
-        raise NotImplementedError(
-            "TODO: [Integrante 2 / Módulo Destinos] Implementar DestinoDAO.actualizar()."
+        if not isinstance(destino, Destino):
+            raise TypeError("Se esperaba una instancia válida de Destino.")
+        if destino.id is None:
+            raise ValueError(
+                "No se puede actualizar un destino sin un 'id' asignado."
+            )
+        destino_id = self._validar_id(destino.id)
+
+        conexion = self._obtener_conexion()
+        sql = """
+            UPDATE destinos
+            SET nombre = %s, descripcion = %s, ubicacion = %s, costo_base = %s
+            WHERE id = %s
+        """
+        parametros = (
+            destino.nombre,
+            destino.descripcion,
+            destino.ubicacion,
+            destino.costo_base,
+            destino_id,
         )
+
+        try:
+            with conexion.cursor() as cursor:
+                cursor.execute(sql, parametros)
+                actualizado = cursor.rowcount > 0
+            conexion.commit()
+            return actualizado
+        except pymysql.IntegrityError as exc:
+            conexion.rollback()
+            raise ValueError(
+                f"Ya existe otro destino con el nombre '{destino.nombre}'."
+            ) from exc
 
     def desactivar(self, destino_id: int) -> bool:
         """Realiza la baja lógica de un destino (`activo = FALSE`).
-
-        # TODO: [Integrante 2 / Módulo Destinos]
-        # 1. Obtener `conexion = self._bd.conectar()`, usar
-        #    `with conexion.cursor() as cursor:` y ejecutar SQL parametrizado `%s`:
-        #    UPDATE destinos SET activo = FALSE WHERE id = %s AND activo = TRUE
-        # 2. Retornar `cursor.rowcount > 0`.
 
         Args:
             destino_id: Identificador único del destino a desactivar.
@@ -79,46 +154,42 @@ class DestinoDAO:
         Returns:
             bool: True si el destino fue desactivado.
         """
-        raise NotImplementedError(
-            "TODO: [Integrante 2 / Módulo Destinos] Implementar DestinoDAO.desactivar()."
-        )
+        id_valido = self._validar_id(destino_id)
+        conexion = self._obtener_conexion()
+        sql = """
+            UPDATE destinos
+            SET activo = %s
+            WHERE id = %s AND activo = %s
+        """
+
+        with conexion.cursor() as cursor:
+            cursor.execute(sql, (False, id_valido, True))
+            desactivado = cursor.rowcount > 0
+        conexion.commit()
+        return desactivado
 
     def listar_activos(self) -> List[Destino]:
         """Lista todos los destinos activos ordenados alfabéticamente.
 
-        # TODO: [Integrante 2 / Módulo Destinos]
-        # 1. Obtener `conexion = self._bd.conectar()`, usar
-        #    `with conexion.cursor() as cursor:` (`DictCursor`) y ejecutar SQL
-        #    (manteniendo estándar parametrizado `%s` ante filtros):
-        #    SELECT id, nombre, descripcion, ubicacion, costo_base, activo
-        #    FROM destinos
-        #    WHERE activo = TRUE
-        #    ORDER BY nombre ASC
-        # 2. Recorrer `cursor.fetchall()` accediendo a columnas por nombre de clave
-        #    (ej. `fila["id"]`, `fila["nombre"]`, `fila["descripcion"]`,
-        #    `fila["ubicacion"]`, `fila["costo_base"]`, `fila["activo"]`),
-        #    mapear cada fila a `Destino(...)` y retornar la lista.
-
         Returns:
             List[Destino]: Lista de destinos con `activo = True`.
         """
-        raise NotImplementedError(
-            "TODO: [Integrante 2 / Módulo Destinos] Implementar DestinoDAO.listar_activos()."
-        )
+        conexion = self._obtener_conexion()
+        sql = """
+            SELECT id, nombre, descripcion, ubicacion, costo_base, activo
+            FROM destinos
+            WHERE activo = %s
+            ORDER BY nombre ASC
+        """
+
+        with conexion.cursor() as cursor:
+            cursor.execute(sql, (True,))
+            filas = cursor.fetchall()
+
+        return [self._mapear_fila(fila) for fila in filas]
 
     def buscar_por_id(self, destino_id: int) -> Optional[Destino]:
         """Obtiene un destino específico por su ID.
-
-        # TODO: [Integrante 2 / Módulo Destinos]
-        # 1. Obtener `conexion = self._bd.conectar()`, usar
-        #    `with conexion.cursor() as cursor:` y ejecutar SQL parametrizado `%s`:
-        #    SELECT id, nombre, descripcion, ubicacion, costo_base, activo
-        #    FROM destinos
-        #    WHERE id = %s
-        #    LIMIT 1
-        # 2. Obtener `fila = cursor.fetchone()`. Si existe, acceder por nombre de
-        #    clave gracias a `DictCursor` (ej. `fila["id"]`, `fila["nombre"]`)
-        #    y retornar `Destino(...)`, o `None` si no existe.
 
         Args:
             destino_id: Identificador del destino.
@@ -126,6 +197,19 @@ class DestinoDAO:
         Returns:
             Optional[Destino]: Entidad encontrada o `None`.
         """
-        raise NotImplementedError(
-            "TODO: [Integrante 2 / Módulo Destinos] Implementar DestinoDAO.buscar_por_id()."
-        )
+        id_valido = self._validar_id(destino_id)
+        conexion = self._obtener_conexion()
+        sql = """
+            SELECT id, nombre, descripcion, ubicacion, costo_base, activo
+            FROM destinos
+            WHERE id = %s
+            LIMIT 1
+        """
+
+        with conexion.cursor() as cursor:
+            cursor.execute(sql, (id_valido,))
+            fila = cursor.fetchone()
+
+        if fila is None:
+            return None
+        return self._mapear_fila(fila)
