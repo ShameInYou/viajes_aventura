@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from typing import List, Optional
 
+import pymysql
+
 from src.dao.destino_dao import DestinoDAO
 from src.dao.paquete_dao import PaqueteTuristicoDAO
 from src.dao.reserva_dao import ReservaDAO
@@ -62,8 +64,13 @@ class MenuAdmin:
                     break
                 else:
                     print("Opción inválida. Intenta nuevamente.")
-            except (ValueError, ConnectionError, RuntimeError) as exc:
-                print(f"[ERROR] {exc}")
+            except (ValueError, ConnectionError, RuntimeError, pymysql.MySQLError) as error:
+                if isinstance(error, pymysql.MySQLError):
+                    print(
+                        "[ERROR DE BASE DE DATOS] No se pudo completar la operación en MySQL."
+                    )
+                else:
+                    print(f"[ERROR] {error}")
 
     def gestionar_destinos(self) -> None:
         """Submenú CRUD lógico de destinos usando `DestinoDAO`."""
@@ -89,8 +96,13 @@ class MenuAdmin:
                     break
                 else:
                     print("Opción inválida.")
-            except (ValueError, ConnectionError, RuntimeError) as exc:
-                print(f"[ERROR] {exc}")
+            except (ValueError, ConnectionError, RuntimeError, pymysql.MySQLError) as error:
+                if isinstance(error, pymysql.MySQLError):
+                    print(
+                        "[ERROR DE BASE DE DATOS] No se pudo completar la operación en MySQL."
+                    )
+                else:
+                    print(f"[ERROR] {error}")
 
     def _listar_destinos(self) -> List[Destino]:
         """Lista los destinos activos en formato tabla."""
@@ -178,7 +190,10 @@ class MenuAdmin:
         fecha_inicio = input("Fecha inicio (YYYY-MM-DD): ").strip()
         fecha_fin = input("Fecha fin (YYYY-MM-DD): ").strip()
         cupos = self._leer_entero_positivo("Cupos disponibles: ")
-        margen = input("Margen de agencia (monto >= 0, ej. 15000): ").strip() or "0"
+        margen = (
+            input("Margen de agencia en porcentaje (0 a 999.99, ej. 15): ").strip()
+            or "0"
+        )
 
         ids_raw = input(
             "Ingresa los IDs de destinos separados por coma (ej. 1,2): "

@@ -30,6 +30,7 @@ dist/
 .coverage
 htmlcov/
 *.log
+logs/
 
 # Sistema operativo
 .DS_Store

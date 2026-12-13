@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from typing import Optional
 
+import pymysql
+
 from src.dao.paquete_dao import PaqueteTuristicoDAO
 from src.dao.reserva_dao import ReservaDAO
 from src.models.usuario import Usuario
@@ -49,8 +51,13 @@ class MenuCliente:
                     break
                 else:
                     print("Opción inválida. Intenta nuevamente.")
-            except (ValueError, ConnectionError, RuntimeError) as exc:
-                print(f"[ERROR] {exc}")
+            except (ValueError, ConnectionError, RuntimeError, pymysql.MySQLError) as error:
+                if isinstance(error, pymysql.MySQLError):
+                    print(
+                        "[ERROR DE BASE DE DATOS] No se pudo completar la operación en MySQL."
+                    )
+                else:
+                    print(f"[ERROR] {error}")
 
     def ver_paquetes_disponibles(self) -> None:
         """Lista los paquetes vigentes con cupos disponibles."""

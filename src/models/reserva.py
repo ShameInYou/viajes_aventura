@@ -109,13 +109,12 @@ class Reserva:
     def cancelar(self) -> None:
         """Cambia el estado de la reserva a 'CANCELADA'.
 
-        # TODO: [Integrante 3 / Módulo Reservas] Validar que la reserva no esté
-        # ya cancelada (lanzar ValueError si ya lo está) y actualizar
-        # `self._estado = 'CANCELADA'`.
+        Raises:
+            ValueError: Si la reserva ya se encuentra cancelada.
         """
-        raise NotImplementedError(
-            "TODO: [Integrante 3 / Módulo Reservas] Implementar cancelar()."
-        )
+        if self._estado == "CANCELADA":
+            raise ValueError("La reserva ya se encuentra cancelada.")
+        self._estado = "CANCELADA"
 
     def __repr__(self) -> str:
         return (

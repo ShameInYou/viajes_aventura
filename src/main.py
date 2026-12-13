@@ -2,10 +2,20 @@
 
 from __future__ import annotations
 
+import logging
+import os
 import sys
 
 from src.config import ConexionDB, crear_conexion_db
 from src.views.menu_principal import MenuPrincipal
+
+os.makedirs("logs", exist_ok=True)
+logging.basicConfig(
+    filename=os.path.join("logs", "sistema.log"),
+    level=logging.ERROR,
+    format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
+    encoding="utf-8",
+)
 
 
 def main() -> int:
@@ -29,10 +39,12 @@ def main() -> int:
     except NotImplementedError as exc:
         print(f"\n[MÓDULO PENDIENTE] {exc}")
         return 1
-    except Exception as exc:
-        # TODO: [Módulo Core/BD] Registrar detalle técnico en archivo de log
-        # seguro sin exponer stacktraces ni credenciales al usuario final.
-        print(f"\n[ERROR INESPERADO] Ocurrió un problema en la aplicación: {exc}")
+    except Exception:
+        logging.exception("Error inesperado en la aplicación")
+        print(
+            "\n[ERROR INESPERADO] Ocurrió un problema interno. "
+            "Por favor, intente nuevamente."
+        )
         return 1
     finally:
         if conexion_bd is not None:
