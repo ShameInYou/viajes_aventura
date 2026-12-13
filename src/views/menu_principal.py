@@ -2,10 +2,15 @@
 
 from __future__ import annotations
 
+from getpass import getpass
 from typing import Optional
+
+import pymysql
 
 from src.dao.usuario_dao import UsuarioDAO
 from src.models.usuario import Usuario
+from src.security.seguridad import Seguridad
+from src.security.validador import Validador
 from src.views.menu_admin import MenuAdmin
 from src.views.menu_cliente import MenuCliente
 
@@ -22,64 +27,100 @@ class MenuPrincipal:
         self._usuario_dao: UsuarioDAO = usuario_dao or UsuarioDAO()
 
     def mostrar(self) -> None:
-        """Despliega el bucle principal del sistema en consola.
-
-        # TODO: [Integrante 3 / Módulo UI] Completar la experiencia de menú
-        # interactivo conectando `iniciar_sesion()` y `registrar_cliente()`,
-        # validando errores de entrada sin filtrar trazas técnicas al usuario.
-        """
+        """Despliega el bucle principal del sistema en consola."""
         while True:
             print("\n=== VIAJES AVENTURA - SISTEMA DE RESERVAS ===")
             print("1. Iniciar sesión")
             print("2. Registrarse como cliente")
             print("0. Salir")
 
-            opcion = input("Selecciona una opción: ").strip()
-            if opcion == "1":
-                usuario = self.iniciar_sesion()
-                if usuario is not None:
-                    self._enrutar_por_rol(usuario)
-            elif opcion == "2":
-                self.registrar_cliente()
-            elif opcion == "0":
-                print("Gracias por usar Viajes Aventura. ¡Hasta pronto!")
+            try:
+                opcion = input("Selecciona una opción: ").strip()
+                if opcion == "1":
+                    usuario = self.iniciar_sesion()
+                    if usuario is not None:
+                        self._enrutar_por_rol(usuario)
+                elif opcion == "2":
+                    self.registrar_cliente()
+                elif opcion == "0":
+                    print("Gracias por usar Viajes Aventura. ¡Hasta pronto!")
+                    break
+                else:
+                    print("Opción inválida. Intenta nuevamente.")
+            except ValueError as exc:
+                print(f"\n[ERROR] {exc}")
+            except ConnectionError as exc:
+                print(f"\n[ERROR DE CONEXIÓN] {exc}")
+            except pymysql.MySQLError:
+                print(
+                    "\n[ERROR DE BASE DE DATOS] No se pudo completar la operación en MySQL."
+                )
+            except NotImplementedError as exc:
+                print(f"\n[MÓDULO PENDIENTE] {exc}")
+            except EOFError:
+                print("\nEntrada finalizada. Saliendo del sistema.")
                 break
-            else:
-                print("Opción inválida. Intenta nuevamente.")
+            except Exception:
+                print(
+                    "\n[ERROR INESPERADO] Ocurrió un problema al procesar la solicitud."
+                )
 
     def iniciar_sesion(self) -> Optional[Usuario]:
         """Solicita credenciales, verifica hash bcrypt y retorna el usuario.
 
-        # TODO: [Integrante 3 / Módulo UI]
-        # 1. Solicitar email y contraseña (usar `getpass.getpass` si se desea ocultar).
-        # 2. Validar email con `Validador.validar_email(email)`.
-        # 3. Buscar usuario con `self._usuario_dao.buscar_por_email(email)`.
-        # 4. Verificar contraseña con `Seguridad.verificar_password(...)` y que
-        #    `usuario.activo` sea True.
-        # 5. Mostrar mensaje genérico "Credenciales inválidas" ante fallos.
-
         Returns:
             Optional[Usuario]: Usuario autenticado o `None` si falla el acceso.
         """
-        raise NotImplementedError(
-            "TODO: [Integrante 3 / Módulo UI] Implementar MenuPrincipal.iniciar_sesion()."
-        )
+        print("\n--- Iniciar Sesión ---")
+        email_ingresado = input("Correo electrónico: ")
+        password_plana = getpass("Contraseña: ")
+
+        email = Validador.validar_email(email_ingresado)
+        usuario = self._usuario_dao.buscar_por_email(email)
+
+        if (
+            usuario is None
+            or not usuario.activo
+            or not Seguridad.verificar_password(password_plana, usuario.password_hash)
+        ):
+            print("\n[ERROR] Credenciales inválidas o cuenta inactiva.")
+            return None
+
+        print(f"\n[OK] Bienvenido(a), {usuario.nombre}.")
+        return usuario
 
     def registrar_cliente(self) -> Optional[Usuario]:
         """Registra un nuevo usuario con rol 'CLIENTE' desde consola.
 
-        # TODO: [Integrante 3 / Módulo UI]
-        # 1. Solicitar nombre, email y contraseña + confirmación.
-        # 2. Validar entradas con `Validador` y generar hash con `Seguridad.generar_hash`.
-        # 3. Instanciar `Usuario(..., rol="CLIENTE")` y persistir con
-        #    `self._usuario_dao.registrar(usuario)`.
-
         Returns:
             Optional[Usuario]: Usuario recién creado o `None` si se cancela/falla.
         """
-        raise NotImplementedError(
-            "TODO: [Integrante 3 / Módulo UI] Implementar MenuPrincipal.registrar_cliente()."
+        print("\n--- Registro de Nuevo Cliente ---")
+        nombre_ingresado = input("Nombre completo: ")
+        email_ingresado = input("Correo electrónico: ")
+        password_plana = getpass("Contraseña (mínimo 8 caracteres): ")
+        confirmacion = getpass("Confirmar contraseña: ")
+
+        nombre = Validador.validar_texto_no_vacio(nombre_ingresado, "nombre")
+        email = Validador.validar_email(email_ingresado)
+        Validador.validar_texto_no_vacio(password_plana, "contraseña")
+
+        if password_plana != confirmacion:
+            raise ValueError("Las contraseñas no coinciden.")
+
+        password_hash = Seguridad.generar_hash(password_plana)
+        nuevo_usuario = Usuario(
+            nombre=nombre,
+            email=email,
+            password_hash=password_hash,
+            rol="CLIENTE",
+            activo=True,
         )
+        usuario_registrado = self._usuario_dao.registrar(nuevo_usuario)
+        print(
+            f"\n[OK] Registro exitoso. Ya puedes iniciar sesión con '{usuario_registrado.email}'."
+        )
+        return usuario_registrado
 
     def _enrutar_por_rol(self, usuario: Usuario) -> None:
         """Deriva la sesión al menú correspondiente según el rol del usuario."""

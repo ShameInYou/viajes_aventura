@@ -117,15 +117,12 @@ class Usuario:
         self._activo = bool(valor)
 
     def es_admin(self) -> bool:
-        """Determina si el usuario posee privilegios de administrador.
-
-        # TODO: [Integrante 1 / Módulo Seguridad/Auth] Verificar si requiere
-        # validar también `self._activo` según reglas de autorización de sesión.
+        """Determina si el usuario activo posee privilegios de administrador.
 
         Returns:
-            bool: True si el rol es 'ADMIN'; False en caso contrario.
+            bool: True si el usuario está activo y su rol es 'ADMIN'; False en caso contrario.
         """
-        return self._rol == "ADMIN"
+        return bool(self._activo and self._rol == "ADMIN")
 
     def __repr__(self) -> str:
         return (
